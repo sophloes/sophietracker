@@ -274,6 +274,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
     <button class="nav-item" onclick="goto('states')">US States<span class="nbadge" id="nb-states">0</span></button>
     <button class="nav-item" onclick="goto('countries')">Countries<span class="nbadge" id="nb-countries">0</span></button>
     <button class="nav-item" onclick="goto('parks')">National Parks<span class="nbadge" id="nb-parks">0</span></button>
+    <button class="nav-item" onclick="goto('flights')">Flights<span class="nbadge" id="nb-flights">0</span></button>
     <button class="nav-item" onclick="goto('bucket')">Bucket List<span class="nbadge" id="nb-bucket">0</span></button>
 
     <div class="sb-div"></div>
@@ -283,7 +284,9 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
     <div class="sb-div"></div>
     <div class="sb-group">Other</div>
     <button class="nav-item" onclick="goto('books')">Books<span class="nbadge" id="nb-books">0</span></button>
+    <button class="nav-item" onclick="goto('music')">Music</button>
     <button class="nav-item" onclick="goto('shopping')">Shopping<span class="nbadge" id="nb-shopping">0</span></button>
+    <button class="nav-item" onclick="goto('connections')">Connections</button>
   </div>
 </nav>
 
@@ -322,6 +325,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
     <div class="sc"><div class="sl">Countries</div><div class="sv" id="ds-countries">0</div><div class="ss" id="ds-cpct">0% of world</div></div>
     <div class="sc"><div class="sl">US States</div><div class="sv" id="ds-states">0</div><div class="ss" id="ds-spct">0% visited</div></div>
     <div class="sc"><div class="sl">Parks</div><div class="sv" id="ds-parks">0</div><div class="ss" id="ds-ppct">0% visited</div></div>
+    <div class="sc"><div class="sl">Flights</div><div class="sv" id="ds-flights">—</div><div class="ss" id="ds-flsub">not connected</div></div>
     <div class="sc"><div class="sl">Net Worth</div><div class="sv" id="ds-nw" style="font-size:16px;letter-spacing:-.3px">—</div><div class="ss" id="ds-nwsub">latest</div></div>
     <div class="sc"><div class="sl">Total Investments</div><div class="sv" id="ds-inv" style="font-size:16px;letter-spacing:-.3px">—</div><div class="ss" id="ds-invsub">latest</div></div>
   </div>
@@ -330,6 +334,8 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
     <div class="gc"><div class="sl2">Bucket list</div><div id="dash-bucket"></div><button class="btn btn-sm btn-ghost" style="margin-top:10px" onclick="goto('bucket')">View all →</button></div>
   </div>
   <div class="tc" style="margin-top:1.25rem">
+    <div class="gc"><div class="sl2">Next flight</div><div id="dash-flights"></div><button class="btn btn-sm btn-ghost" style="margin-top:10px" onclick="goto('flights')">View all →</button></div>
+    <div class="gc"><div class="sl2">Top artists</div><div id="dash-music"></div><button class="btn btn-sm btn-ghost" style="margin-top:10px" onclick="goto('music')">View all →</button></div>
     <div class="gc"><div class="sl2">Shopping wishlist</div><div id="dash-shop"></div><button class="btn btn-sm btn-ghost" style="margin-top:10px" onclick="goto('shopping')">View all →</button></div>
     <div class="gc"><div class="sl2">Net worth trend</div><div style="position:relative;height:140px"><canvas id="dashNwChart"></canvas></div></div>
   </div>
@@ -373,6 +379,28 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
     <div class="mw" id="parks-map"></div>
     <div style="margin-top:.75rem;font-size:12px;color:var(--t3)">Click a park marker to toggle visited. Orange = visited, dim = not yet.</div>
   </div>
+</div>
+
+<!-- FLIGHTS -->
+<div class="page" id="page-flights">
+  <div class="ph"><div><div class="pt">Flights</div><div class="ps" id="flights-sub">From your calendar</div></div></div>
+  <div class="stats-bar" id="flights-stats"></div>
+  <div class="ftabs" id="flights-years"></div>
+  <div class="gc" id="flights-list"></div>
+</div>
+
+<!-- MUSIC -->
+<div class="page" id="page-music">
+  <div class="ph"><div><div class="pt">Music</div><div class="ps" id="music-sub">From Spotify</div></div></div>
+  <div class="ftabs" id="music-tabs"></div>
+  <div class="stats-bar" id="music-stats"></div>
+  <div class="tc" id="music-lists"></div>
+</div>
+
+<!-- CONNECTIONS -->
+<div class="page" id="page-connections">
+  <div class="ph"><div><div class="pt">Connections</div><div class="ps">Where your tracker gets its data</div></div><button class="btn btn-primary" id="sync-now" onclick="syncNow()">Sync now</button></div>
+  <div class="gc" id="connections-list"></div>
 </div>
 
 <!-- BUCKET LIST -->
@@ -438,6 +466,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 <div class="page" id="page-books">
   <div class="ph"><div><div class="pt">Books</div><div class="ps">Track what you read each year</div></div><button class="btn btn-primary" onclick="openAddYear()">+ Add year</button></div>
   <div style="position:relative;height:250px;margin-bottom:1.5rem;width:100%"><canvas id="booksChart"></canvas></div>
+  <div class="gc" id="books-current" style="margin-bottom:1.25rem;display:none"></div>
   <div class="gc" id="books-list"></div>
 </div>
 
@@ -471,6 +500,7 @@ const DEF={books:{},states:[],countries:[],parks:[],
   shopping:[],bucket:[]};
 let D=JSON.parse(JSON.stringify(DEF));
 let saveTimeout=null;
+let S=null,syncError=''; // data pulled in by tracker-sync, kept apart from D
 
 function showSyncStatus(msg,color){
   ['sync-status','sync-status-mobile'].forEach(id=>{
@@ -486,13 +516,14 @@ function showSyncStatus(msg,color){
 async function loadFromSupabase(){
   try{
     showSyncStatus('Loading...','var(--t2)');
-    const res=await fetch(SUPABASE_URL+'/rest/v1/tracker_data?id=eq.main&select=data',{
+    const res=await fetch(SUPABASE_URL+'/rest/v1/tracker_data?id=eq.main&select=data,updated_at',{
       headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+SUPABASE_KEY}
     });
     if(!res.ok)throw new Error('Fetch failed '+res.status);
     const rows=await res.json();
     if(rows&&rows.length&&rows[0].data&&Object.keys(rows[0].data).length){
       D=deepMerge(DEF,rows[0].data);
+      if(checkUnsynced(rows[0].updated_at))return true;
       showSyncStatus('Synced','var(--green)');
       return true;
     }
@@ -514,12 +545,40 @@ async function saveToSupabase(){
     });
     if(!res.ok)throw new Error('Save failed '+res.status);
     localStorage.setItem('sophies_tracker_v1',JSON.stringify(D));
+    localStorage.setItem(UNSYNCED,'0');
     showSyncStatus('Saved','var(--green)');
   }catch(e){
     console.warn('Supabase save failed, using localStorage',e);
     localStorage.setItem('sophies_tracker_v1',JSON.stringify(D));
+    localStorage.setItem(UNSYNCED,'1');
     showSyncStatus('Saved locally (offline)','var(--ac2)');
   }
+}
+
+// Edits made while the cloud was unreachable live only on this device. When it comes
+// back, ask which copy to keep instead of silently replacing them.
+const UNSYNCED='sophies_tracker_unsynced';
+let unsyncedLocal=null;
+function stable(v){return v&&typeof v==='object'?(Array.isArray(v)?'['+v.map(stable).join()+']':'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join()+'}'):JSON.stringify(v);}
+function checkUnsynced(cloudDate){
+  if(localStorage.getItem(UNSYNCED)==='0')return false;
+  let local;
+  try{const s=localStorage.getItem('sophies_tracker_v1');local=s&&deepMerge(DEF,JSON.parse(s));}catch(e){}
+  if(!local||stable(local)===stable(D)){localStorage.setItem(UNSYNCED,'0');return false;}
+  localStorage.setItem('sophies_tracker_backup',JSON.stringify(local));
+  unsyncedLocal=local;
+  const row=(n,f)=>`<tr><td style="padding:5px 0;color:var(--t2)">${n}</td><td style="text-align:right">${f(local)}</td><td style="text-align:right">${f(D)}</td></tr>`;
+  showModal(`<h2>Two versions of your tracker</h2><p style="font-size:13.5px;color:var(--t2);line-height:1.5;margin-bottom:12px">This device has a copy that doesn't match the cloud${cloudDate?' (cloud last saved '+new Date(cloudDate).toLocaleDateString()+')':''}. Which one should be kept?</p>
+    <table style="width:100%;font-size:13.5px;border-collapse:collapse"><tr style="color:var(--t3);font-size:11px"><td></td><td style="text-align:right">This device</td><td style="text-align:right">Cloud</td></tr>
+    ${row('States',d=>d.states.length)}${row('Countries',d=>d.countries.length)}${row('Parks',d=>d.parks.length)}${row('Books read',d=>Object.values(d.books).reduce((a,b)=>a+(b.read||0),0))}${row('Bucket list',d=>d.bucket.length)}${row('Shopping',d=>d.shopping.length)}${row('Net worth entries',d=>Object.keys(d.finance.networth).length)}</table>
+    <div class="ma"><button class="btn" onclick="resolveUnsynced(false)">Keep cloud</button><button class="btn btn-primary" onclick="resolveUnsynced(true)">Keep this device</button></div>`);
+  return true;
+}
+function resolveUnsynced(useLocal){
+  if(useLocal)D=unsyncedLocal;
+  unsyncedLocal=null;closeModal();
+  if(useLocal)save();
+  else{localStorage.setItem('sophies_tracker_v1',JSON.stringify(D));localStorage.setItem(UNSYNCED,'0');refresh();}
 }
 
 function deepMerge(def,src){
@@ -533,6 +592,7 @@ function deepMerge(def,src){
 }
 
 function saveData(){
+  if(unsyncedLocal){checkUnsynced();return;} // choose a version before saving anything
   // debounce — wait 800ms after last change before writing to Supabase
   localStorage.setItem('sophies_tracker_v1',JSON.stringify(D));
   if(saveTimeout)clearTimeout(saveTimeout);
@@ -563,7 +623,7 @@ initData();
 
 // ─── Nav ──────────────────────────────────────────────────────────────────
 let cur='dashboard';
-const PAGES=['dashboard','states','countries','parks','bucket','finance','books','shopping'];
+const PAGES=['dashboard','states','countries','parks','flights','bucket','finance','books','music','shopping','connections'];
 
 function toggleMobileNav(){
   const sidebar=document.getElementById('sidebar');
@@ -587,6 +647,7 @@ function goto(page){
   if(page==='countries')setTimeout(()=>{renderWorldMap();renderContinentBreakdown();},50);
   if(page==='parks')setTimeout(renderParks,50);
   if(page==='books')setTimeout(renderBooksChart,50);
+  if(['flights','music','connections'].includes(page))renderSynced();
   if(page==='finance')setTimeout(()=>{renderFinChart();renderRetRing();renderFinGoals();renderFinCards();},50);
   if(page==='dashboard')setTimeout(renderDashboard,50);
   window.scrollTo(0,0);
@@ -600,14 +661,14 @@ function pct(a,b){return b?Math.round(a/b*100):0;}
 // ─── Refresh ──────────────────────────────────────────────────────────────
 function refresh(){
   updateBadges();renderBooksYearList();renderStatesTags();renderCountriesTags();renderContinentBreakdown();
-  renderParks();renderBucketList();renderShopList();renderFinEntries();
+  renderParks();renderBucketList();renderShopList();renderFinEntries();renderSynced();
   if(cur==='books')renderBooksChart();
   if(cur==='finance'){renderFinChart();renderRetRing();renderFinGoals();renderFinCards();}
   if(cur==='dashboard')renderDashboard();
 }
 
 function updateBadges(){
-  const tb=Object.values(D.books).reduce((a,b)=>a+(b.read||0),0);
+  const bv=booksView(),tb=Object.values(bv).reduce((a,b)=>a+(b.read||0),0);
   document.getElementById('nb-books').textContent=tb;
   document.getElementById('nb-states').textContent=D.states.length;
   document.getElementById('nb-parks').textContent=D.parks.length;
@@ -633,7 +694,7 @@ function updateBadges(){
 // ─── BOOKS ────────────────────────────────────────────────────────────────
 let bCI=null;
 function renderBooksChart(){
-  const years=Object.keys(D.books).sort(),reads=years.map(y=>D.books[y].read||0);
+  const bv=booksView(),years=Object.keys(bv).sort(),reads=years.map(y=>bv[y].read||0);
   if(bCI)bCI.destroy();
   bCI=new Chart(document.getElementById('booksChart'),{
     type:'bar',
@@ -646,14 +707,14 @@ function renderBooksChart(){
 }
 function renderBooksYearList(){
   const el=document.getElementById('books-list');
-  const years=Object.keys(D.books).sort().reverse();
+  const bv=booksView(),years=Object.keys(bv).sort().reverse();
   if(!years.length){el.innerHTML='<div class="empty"><p>No years added yet.</p><button class="btn btn-primary" onclick="openAddYear()">+ Add first year</button></div>';return;}
-  el.innerHTML=years.map(y=>{const{read=0,goal=0}=D.books[y];const p=goal?Math.min(100,Math.round(read/goal*100)):0;
-    return`<div class="yr"><div class="yl">${y}</div><div class="yd"><div style="display:flex;align-items:baseline;gap:10px"><span class="yn">${read}</span><span style="font-size:12px;color:var(--t3)">${goal?'goal: '+goal:'books'}</span></div>${goal?`<div style="margin-top:6px"><div class="ptrack"><div class="pbar${p>=100?' full':''}" style="width:${p}%"></div></div><div style="font-size:11px;color:var(--t3);margin-top:3px">${p}%${p>=100?' — reached!':''}</div></div>`:''}</div><div class="ya"><button class="btn btn-sm btn-ghost" onclick="openEditYear('${y}')">Edit</button><button class="btn btn-sm btn-danger" onclick="delYear('${y}')">×</button></div></div>`;
+  el.innerHTML=years.map(y=>{const{read=0,goal=0,auto}=bv[y];const p=goal?Math.min(100,Math.round(read/goal*100)):0;
+    return`<div class="yr"><div class="yl">${y}</div><div class="yd"><div style="display:flex;align-items:baseline;gap:10px"><span class="yn">${read}</span><span style="font-size:12px;color:var(--t3)">${goal?'goal: '+goal:'books'}</span>${auto?'<span class="pill pg">Goodreads</span>':''}</div>${goal?`<div style="margin-top:6px"><div class="ptrack"><div class="pbar${p>=100?' full':''}" style="width:${p}%"></div></div><div style="font-size:11px;color:var(--t3);margin-top:3px">${p}%${p>=100?' — reached!':''}</div></div>`:''}</div><div class="ya"><button class="btn btn-sm btn-ghost" onclick="openEditYear('${y}')">${auto?'Set goal':'Edit'}</button>${auto?'':`<button class="btn btn-sm btn-danger" onclick="delYear('${y}')">×</button>`}</div></div>`;
   }).join('');
 }
 function openAddYear(){showModal(`<h2>Add year</h2><div class="fg"><label>Year</label><input id="m-year" type="number" placeholder="2024"></div><div class="fg"><label>Books read</label><input id="m-read" type="number" placeholder="24"></div><div class="fg"><label>Reading goal (optional)</label><input id="m-goal" type="number" placeholder="30"></div><div class="ma"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveYear()">Save</button></div>`);}
-function openEditYear(y){const{read=0,goal=0}=D.books[y];showModal(`<h2>Edit ${y}</h2><input type="hidden" id="m-year" value="${y}"><div class="fg"><label>Books read</label><input id="m-read" type="number" value="${read}"></div><div class="fg"><label>Reading goal</label><input id="m-goal" type="number" value="${goal}"></div><div class="ma"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveYear()">Save</button></div>`);}
+function openEditYear(y){const{read=0,goal=0}=D.books[y]||{},auto=booksView()[y]?.auto;showModal(`<h2>Edit ${y}</h2><input type="hidden" id="m-year" value="${y}"><div class="fg"${auto?' style="display:none"':''}><label>Books read</label><input id="m-read" type="number" value="${read}"></div><div class="fg"><label>Reading goal</label><input id="m-goal" type="number" value="${goal}"></div><div class="ma"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn btn-primary" onclick="saveYear()">Save</button></div>`);}
 function saveYear(){const y=document.getElementById('m-year').value.trim(),r=parseInt(document.getElementById('m-read').value)||0,g=parseInt(document.getElementById('m-goal').value)||0;if(!y)return;D.books[y]={read:r,goal:g};closeModal();save();}
 function delYear(y){if(confirm('Remove '+y+'?')){delete D.books[y];save();}}
 
@@ -1265,10 +1326,10 @@ function delShop(i){D.shopping.splice(i,1);save();}
 // ─── DASHBOARD ────────────────────────────────────────────────────────────
 let dashCI=null;
 function renderDashboard(){
-  const years=Object.keys(D.books).sort().reverse().slice(0,4);
+  const bv=booksView(),years=Object.keys(bv).sort().reverse().slice(0,4);
   const bel=document.getElementById('dash-books');
   if(!years.length)bel.innerHTML='<p style="font-size:13px;color:var(--t3)">No books tracked yet.</p>';
-  else bel.innerHTML=years.map(y=>{const{read=0,goal=0}=D.books[y];const p=goal?Math.min(100,Math.round(read/goal*100)):0;return`<div style="display:flex;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04)"><span style="font-size:13px;font-weight:600;width:40px;color:var(--t2)">${y}</span><span style="font-size:19px;font-weight:600;letter-spacing:-.4px;min-width:28px">${read}</span><div style="flex:1">${goal?`<div class="ptrack"><div class="pbar" style="width:${p}%"></div></div><div style="font-size:11px;color:var(--t3);margin-top:2px">${p}% of ${goal}</div>`:'<div style="font-size:11px;color:var(--t3)">books</div>'}</div></div>`;}).join('');
+  else bel.innerHTML=years.map(y=>{const{read=0,goal=0,auto}=bv[y];const p=goal?Math.min(100,Math.round(read/goal*100)):0;return`<div style="display:flex;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04)"><span style="font-size:13px;font-weight:600;width:40px;color:var(--t2)">${y}</span><span style="font-size:19px;font-weight:600;letter-spacing:-.4px;min-width:28px">${read}</span><div style="flex:1">${goal?`<div class="ptrack"><div class="pbar" style="width:${p}%"></div></div><div style="font-size:11px;color:var(--t3);margin-top:2px">${p}% of ${goal}</div>`:'<div style="font-size:11px;color:var(--t3)">books</div>'}</div></div>`;}).join('');
   const done=D.bucket.filter(i=>i.done).length,total=D.bucket.length,p=total?Math.round(done/total*100):0;
   const bpel=document.getElementById('dash-bucket');
   if(!total)bpel.innerHTML='<p style="font-size:13px;color:var(--t3)">No bucket list items yet.</p>';
@@ -1292,6 +1353,174 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 
 // ─── Init ──────────────────────────────────────────────────────────────────
 // initData() called above handles load + render
+
+// ─── Synced data (Spotify, Goodreads, calendar) ───────────────────────────
+// Lives in a private table that only the tracker-sync function can read, so it needs
+// the passphrase. Each device remembers it after the first time.
+const SYNC_URL=SUPABASE_URL+'/functions/v1/tracker-sync';
+const KEY_STORE='sophies_tracker_key';
+let flightYear='all',musicTab='year';
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function safeUrl(u){return /^https:\/\//.test(u||'')?esc(u):'';}
+
+async function callSync(action,extra){
+  let res;
+  try{res=await fetch(SYNC_URL,{method:'POST',headers:{'Content-Type':'application/json','x-tracker-key':localStorage.getItem(KEY_STORE)||''},body:JSON.stringify({action,...extra})});}
+  catch(e){throw new Error('Could not reach the sync service');}
+  const body=await res.json().catch(()=>({}));
+  if(res.status===401)localStorage.removeItem(KEY_STORE);
+  if(!res.ok)throw new Error(body.error||'Sync failed ('+res.status+')');
+  return body;
+}
+async function runSynced(action,extra){
+  try{S=await callSync(action,extra);syncError='';return true;}
+  catch(e){syncError=e.message;return false;}
+  finally{refresh();}
+}
+async function initSync(){
+  const back=new URLSearchParams(location.search).get('spotify');
+  if(back){history.replaceState(null,'',location.pathname);goto('connections');}
+  renderSynced();
+  if(!localStorage.getItem(KEY_STORE))return;
+  if(await runSynced('get'))await runSynced('sync'); // show saved data first, then refresh if it's over 6h old
+  if(back==='failed'){syncError='Spotify did not connect. Please try again.';renderConnections();}
+}
+async function syncNow(){
+  const b=document.getElementById('sync-now');b.disabled=true;b.textContent='Syncing...';
+  await runSynced('sync',{force:true});
+  b.disabled=false;b.textContent='Sync now';
+}
+async function savePassphrase(){
+  const v=document.getElementById('c-key').value.trim();if(!v)return;
+  localStorage.setItem(KEY_STORE,v);
+  if(await runSynced('get'))runSynced('sync');
+}
+function forgetPassphrase(){localStorage.removeItem(KEY_STORE);S=null;refresh();}
+async function connectSpotify(){
+  try{location.href=(await callSync('connect_spotify')).url;}catch(e){syncError=e.message;renderConnections();}
+}
+
+// Years Goodreads fully covers replace the typed-in count; goals always stay yours.
+function booksView(){
+  const out={};
+  Object.keys(D.books).forEach(y=>{out[y]={...D.books[y]};});
+  const g=S?.goodreads;if(!g)return out;
+  const counts={};
+  g.books.forEach(b=>{if(b.finished){const y=b.finished.slice(0,4);counts[y]=(counts[y]||0)+1;}});
+  const first=+g.baseline.slice(0,4),now=new Date().getFullYear();
+  for(let y=first+1;y<=now;y++)counts[y]??=0;
+  Object.keys(counts).forEach(y=>{if(g.imported||+y>first)out[y]={read:counts[y],goal:out[y]?.goal||0,auto:true};});
+  return out;
+}
+function renderBooksCurrent(){
+  const el=document.getElementById('books-current'),g=S?.goodreads;
+  el.style.display=g?'':'none';if(!g)return;
+  const recent=g.books.filter(b=>b.finished).sort((a,b)=>b.finished.localeCompare(a.finished)).slice(0,5);
+  const row=b=>`<div class="li">${safeUrl(b.cover)?`<img src="${safeUrl(b.cover)}" alt="" style="width:34px;height:50px;object-fit:cover;border-radius:4px">`:''}<div class="ib"><div class="in">${esc(b.title)}</div><div class="im"><span style="font-size:12px;color:var(--t3)">${esc(b.author)}${b.finished?' · '+new Date(b.finished+'T12:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):''}</span></div></div></div>`;
+  el.innerHTML=`<div class="sl2">Currently reading</div>${g.current.map(row).join('')||'<p style="font-size:13px;color:var(--t3)">Nothing right now.</p>'}${recent.length?`<div class="sl2" style="margin-top:1.25rem">Recently finished</div>${recent.map(row).join('')}`:''}`;
+}
+
+function needsConnection(what){return`<div class="empty"><p>${what}</p><button class="btn btn-primary" onclick="goto('connections')">Set up</button></div>`;}
+function flightName(f){return`${esc(f.from||f.fromCity)} → ${esc(f.to||f.toCity)}`;}
+function flightDate(f){return new Date(f.start).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});}
+function flightTime(d){return new Date(d).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});}
+function renderFlights(){
+  const all=S?.flights?.items||[],mine=all.filter(f=>!f.hidden),now=new Date().toISOString();
+  const flown=mine.filter(f=>f.start<=now),next=mine.filter(f=>f.start>now).sort((a,b)=>a.start.localeCompare(b.start));
+  document.getElementById('nb-flights').textContent=flown.length;
+  document.getElementById('ds-flights').textContent=S?.flights?flown.length:'—';
+  document.getElementById('ds-flsub').textContent=S?.flights?next.length+' upcoming':'not connected';
+  document.getElementById('dash-flights').innerHTML=next.length?`<div style="font-size:24px;font-weight:600;letter-spacing:-.5px">${flightName(next[0])}</div><div style="font-size:13px;color:var(--t2);margin-top:4px">${flightDate(next[0])}, ${flightTime(next[0].start)} · ${esc(next[0].airline)} ${esc(next[0].number)}</div>`:`<p style="font-size:13px;color:var(--t3)">${S?.flights?'No upcoming flights.':'Not connected yet.'}</p>`;
+  const list=document.getElementById('flights-list'),stats=document.getElementById('flights-stats'),tabs=document.getElementById('flights-years');
+  if(!S?.flights){stats.innerHTML=tabs.innerHTML='';list.innerHTML=needsConnection('Your flights will appear here once your calendar is connected.');return;}
+  const yearOf=f=>String(new Date(f.start).getFullYear());
+  const years=[...new Set(all.map(yearOf))].sort().reverse();
+  if(flightYear!=='all'&&!years.includes(flightYear))flightYear='all';
+  const inYear=f=>flightYear==='all'||yearOf(f)===flightYear;
+  tabs.innerHTML=['all',...years].map(y=>`<button class="ft${y===flightYear?' active':''}" onclick="flightYear='${y}';renderFlights()">${y==='all'?'All':y}</button>`).join('');
+  const st=flown.filter(inYear),hrs=st.reduce((a,f)=>a+(new Date(f.end)-new Date(f.start))/36e5,0);
+  const airports=new Set(st.flatMap(f=>[f.from||f.fromCity,f.to||f.toCity])),count={};
+  st.forEach(f=>{const a=f.airlineName||f.airline;count[a]=(count[a]||0)+1;});
+  const top=Object.entries(count).sort((a,b)=>b[1]-a[1])[0];
+  const card=(l,v,s)=>`<div class="sc"><div class="sl">${l}</div><div class="sv">${v}</div><div class="ss">${s}</div></div>`;
+  stats.innerHTML=card('Flights',st.length,'flown')+card('Time in the air',Math.round(hrs)+'h',(hrs/24).toFixed(1)+' days')+card('Airports',airports.size,'visited')+card('Top airline',top?esc(top[0]):'—',top?top[1]+' flights':'');
+  document.getElementById('flights-sub').textContent='Updated '+new Date(S.flights.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' · times shown in your current time zone';
+  list.innerHTML=all.filter(inYear).map(f=>`<div class="li"${f.hidden?' style="opacity:.4"':''}><div class="ib"><div class="in" style="font-weight:600"><span style="white-space:nowrap">${flightName(f)}</span>${f.start>now?' <span class="pill po">Upcoming</span>':''}</div><div class="im"><span style="font-size:12px;color:var(--t3)">${esc([f.fromCity,f.toCity].filter(Boolean).join(' to '))}</span></div></div>
+    <div style="text-align:right;font-size:12.5px;color:var(--t2);line-height:1.5">${flightDate(f)}<br><span style="color:var(--t3)">${esc(f.airline)} ${esc(f.number)} · ${flightTime(f.start)} – ${flightTime(f.end)}</span></div>
+    <button class="btn btn-sm btn-ghost" title="${f.hidden?'Count this flight again':'Leave out a flight you did not take'}" data-id="${esc(f.id)}" onclick="runSynced('hide_flight',{id:this.dataset.id,hidden:${!f.hidden}})">${f.hidden?'Restore':'Hide'}</button></div>`).join('')||'<div class="empty"><p>No flights.</p></div>';
+}
+
+function renderMusic(){
+  const sp=S?.spotify,hist=S?.history||{},wrapped=sp?.wrapped||{};
+  document.getElementById('dash-music').innerHTML=sp?.year?.artists.length?sp.year.artists.slice(0,5).map((a,i)=>`<div style="display:flex;gap:10px;padding:5px 0;font-size:13.5px"><span style="color:var(--t3);width:14px">${i+1}</span>${esc(a.name)}</div>`).join(''):`<p style="font-size:13px;color:var(--t3)">${sp?'Nothing yet.':'Not connected yet.'}</p>`;
+  const years=[...new Set([...Object.keys(hist),...Object.keys(wrapped)])].sort().reverse();
+  const tabs=[...(sp?[['year','Last 12 months'],['month','Last 4 weeks']]:[]),...years.map(y=>[y,y])];
+  const stats=document.getElementById('music-stats'),lists=document.getElementById('music-lists'),tabEl=document.getElementById('music-tabs');
+  if(!tabs.length){tabEl.innerHTML=stats.innerHTML='';lists.innerHTML=`<div class="gc">${needsConnection('Your top artists and songs will appear here once Spotify is connected.')}</div>`;return;}
+  if(!tabs.some(t=>t[0]===musicTab))musicTab=tabs[0][0];
+  tabEl.innerHTML=tabs.map(([k,l])=>`<button class="ft${k===musicTab?' active':''}" onclick="musicTab='${k}';renderMusic()">${l}</button>`).join('');
+  const h=hist[musicTab],v=h||wrapped[musicTab]||sp[musicTab];
+  const card=(l,x,s)=>`<div class="sc"><div class="sl">${l}</div><div class="sv">${x}</div><div class="ss">${s}</div></div>`;
+  stats.innerHTML=h?card('Minutes',Math.round(h.minutes).toLocaleString(),Math.round(h.minutes/1440)+' days')+card('Songs played',h.plays.toLocaleString(),'30 seconds or more')+card('Artists',h.artistCount.toLocaleString(),'different'):'';
+  document.getElementById('music-sub').textContent=h?'From your Spotify download':sp?'From Spotify, updated '+new Date(sp.at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
+  const row=(x,i)=>`<div class="li"><span style="width:20px;color:var(--t3);font-weight:600">${i+1}</span>${safeUrl(x.image)?`<img src="${safeUrl(x.image)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">`:''}<div class="ib"><div class="in">${safeUrl(x.url)?`<a href="${safeUrl(x.url)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${esc(x.name)}</a>`:esc(x.name)}</div>${x.artist?`<div class="im"><span style="font-size:12px;color:var(--t3)">${esc(x.artist)}</span></div>`:''}</div>${x.minutes?`<span class="ipr">${Math.round(x.minutes).toLocaleString()} min</span>`:''}</div>`;
+  lists.innerHTML=[['Top artists',v.artists],['Top songs',v.tracks]].map(([t,l])=>`<div class="gc"><div class="sl2">${t}</div>${l.map(row).join('')||'<p style="font-size:13px;color:var(--t3)">Nothing yet.</p>'}</div>`).join('');
+}
+
+function renderConnections(){
+  const el=document.getElementById('connections-list'),has=!!localStorage.getItem(KEY_STORE);
+  document.getElementById('sync-now').style.display=S?'':'none';
+  const err=syncError?`<div style="font-size:13px;color:var(--red);margin-bottom:12px">${esc(syncError)}</div>`:'';
+  if(!S){
+    el.innerHTML=err+(has&&!syncError?'<p style="font-size:13.5px;color:var(--t2)">Loading...</p>':`<div class="fg"><label for="c-key">Passphrase</label><input id="c-key" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')savePassphrase()"><div style="font-size:12px;color:var(--t3);margin-top:6px">The TRACKER_PASSPHRASE you saved in Supabase. You only enter it once on each device.</div></div><button class="btn btn-primary" onclick="savePassphrase()">Unlock</button>`);
+    return;
+  }
+  const ago=t=>t?'Updated '+new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+  const row=(name,on,text,problem,btns)=>`<div class="li" style="flex-wrap:wrap"><div class="ib" style="min-width:220px"><div class="in" style="font-weight:600">${name} <span class="pill${on?' pg':''}">${on?'Connected':'Not connected'}</span></div><div style="font-size:12.5px;color:var(--t2);margin-top:4px;line-height:1.5">${text}</div>${problem?`<div style="font-size:12.5px;color:var(--red);margin-top:4px">${esc(problem)}</div>`:''}</div>${btns}</div>`;
+  const st=S.setup,s=S.status;
+  el.innerHTML=err+
+    row('Flights',!!S.flights,S.flights?ago(S.flights.at):'Runs from a small script in your Google account. See the setup steps in the README.','','')+
+    row('Goodreads',!!S.goodreads,st.goodreads?ago(s.goodreads?.ok)+(S.goodreads?.imported?'':'<br>Import your library once to fill in past years.'):'Add GOODREADS_USER_ID in Supabase.',s.goodreads?.error,'<button class="btn btn-sm" onclick="pickFiles(\'.csv\',importGoodreads)">Import library</button>')+
+    row('Spotify',st.spotify,st.spotify?ago(s.spotify?.ok):st.spotifyKeys?'Ready to connect.':'Add your Spotify keys in Supabase first.',s.spotify?.error,`<button class="btn btn-sm" onclick="pickFiles('.json',importSpotify)">Import history</button>${st.spotifyKeys?`<button class="btn btn-sm${st.spotify?'':' btn-primary'}" onclick="connectSpotify()">${st.spotify?'Reconnect':'Connect Spotify'}</button>`:''}`)+
+    `<button class="btn btn-sm btn-ghost" style="margin-top:12px" onclick="forgetPassphrase()">Lock this device</button>`;
+}
+function renderSynced(){renderFlights();renderMusic();renderBooksCurrent();renderConnections();}
+
+function pickFiles(accept,fn){
+  const i=document.createElement('input');i.type='file';i.accept=accept;i.multiple=true;
+  i.onchange=async()=>{try{await fn([...i.files]);}catch(e){syncError=e.message;renderConnections();}};
+  i.click();
+}
+async function importGoodreads(files){
+  const rows=d3.csvParse((await files[0].text()).replace(/^\ufeff/,''));
+  if(!rows.columns.includes('Exclusive Shelf')||!rows.columns.includes('Date Read'))throw new Error('That is not a Goodreads library export');
+  const read=rows.filter(r=>r['Exclusive Shelf']==='read').map(r=>({title:r.Title,author:r.Author,finished:(r['Date Read']||'').replace(/\//g,'-')}));
+  await runSynced('import_goodreads',{rows:read});
+}
+// Adds up the raw listening history here, so only yearly totals are uploaded.
+async function importSpotify(files){
+  const years={};
+  for(const f of files){
+    let plays;try{plays=JSON.parse(await f.text());}catch(e){throw new Error(f.name+' could not be read');}
+    if(!Array.isArray(plays))continue;
+    for(const p of plays){
+      const name=p.master_metadata_track_name||p.trackName,artist=p.master_metadata_album_artist_name||p.artistName;
+      const when=p.ts||p.endTime,ms=p.ms_played??p.msPlayed;
+      if(!name||!artist||!when||!ms)continue;
+      const y=years[when.slice(0,4)]??={minutes:0,plays:0,artists:new Map(),tracks:new Map()};
+      const n=ms>=30000?1:0;y.minutes+=ms/60000;y.plays+=n;
+      for(const [m,k,o] of [[y.artists,artist,{name:artist}],[y.tracks,name+'\n'+artist,{name,artist}]]){
+        const x=m.get(k)||{...o,minutes:0,plays:0};x.minutes+=ms/60000;x.plays+=n;m.set(k,x);
+      }
+    }
+  }
+  if(!Object.keys(years).length)throw new Error('No listening history found in those files');
+  const top=m=>[...m.values()].sort((a,b)=>b.plays-a.plays||b.minutes-a.minutes).slice(0,10);
+  Object.values(years).forEach(y=>{y.artistCount=y.artists.size;y.artists=top(y.artists);y.tracks=top(y.tracks);});
+  await runSynced('import_spotify',{years});
+}
+initSync();
 </script>
 </body>
 </html>
